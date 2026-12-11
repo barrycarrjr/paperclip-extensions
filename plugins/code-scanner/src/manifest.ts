@@ -1,7 +1,7 @@
 import type { PaperclipPluginManifestV1 } from "@paperclipai/plugin-sdk";
 
 const PLUGIN_ID = "code-scanner";
-const PLUGIN_VERSION = "0.2.29";
+const PLUGIN_VERSION = "0.2.30";
 
 const repoItemSchema = {
   type: "object",
@@ -250,7 +250,7 @@ const manifest: PaperclipPluginManifestV1 & { setupInstructions?: string } = {
       name: "agent_observability_query",
       displayName: "Query cross-company agent observability",
       description:
-        "Surface portfolio-wide agent health findings: paused agents, agents with stale lastHeartbeatAt, agents in error state. Uses ctx.companies.list + ctx.agents.list — works for any agent in HQ thanks to the cross-company read bypass. Read-only.",
+        "Surface portfolio-wide agent health findings: paused agents, agents with stale lastHeartbeatAt (an agent in the middle of a run is never flagged, since its lastHeartbeatAt is the end of its previous run), agents in error state. Uses ctx.companies.list + ctx.agents.list — works for any agent in HQ thanks to the cross-company read bypass. Read-only.",
       parametersSchema: {
         type: "object",
         properties: {

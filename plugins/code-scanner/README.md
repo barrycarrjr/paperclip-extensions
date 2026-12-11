@@ -20,6 +20,8 @@ No mutation tools. There's nothing this plugin can write to.
 
 ## Recent changes
 
+- **v0.2.30** - `agent_observability_query` no longer reports an agent in the middle of a run as a stale heartbeat. The host stamps `lastHeartbeatAt` when a run finishes, so an agent that had been idle for a day and had just started a run looked stuck when it was working normally (the daily sweep flagged Steward itself this way). Runs whose process died are cleaned up by the host. Adds the plugin's first unit test (`pnpm test`).
+
 - **v0.2.29**: Patch bump for the cross-plugin release so Plugin Manager offers the current build. No additional functional changes.
 
 - **v0.2.28** - Patch bump alongside the cross-plugin release. No functional changes; ensures the Plugin Manager surfaces the update so installed copies stay current with the registry.

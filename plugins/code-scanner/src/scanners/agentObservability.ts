@@ -75,6 +75,14 @@ export async function runAgentObservability(
 
       if (!opts.includeIdleStatuses && status === "idle") continue;
 
+      // A running agent is working right now. Its lastHeartbeatAt is the end of
+      // its PREVIOUS run (the host stamps it when a run finishes), so an agent
+      // that sat idle for a day and has just started a run looks "stale" here
+      // when nothing is wrong. That flagged every agent mid-run, Steward itself
+      // included, in the 2026-12-11 sweep. A run whose process died is the
+      // host's job (heartbeat reapOrphanedRuns), not this scanner's.
+      if (status === "running") continue;
+
       if (agent.lastHeartbeatAt) {
         const heartbeatMs =
           typeof agent.lastHeartbeatAt === "string"
