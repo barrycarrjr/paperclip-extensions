@@ -99,7 +99,7 @@ import {
   resolveSince,
   triageCursorScope,
 } from "./triage-cursor.js";
-import { ActionConnectionPool } from "./connection-pool.js";
+import { ActionConnectionPool, BACKGROUND_DEADLINE_MS } from "./connection-pool.js";
 import {
   runPoll,
   buildMailboxRuntime,
@@ -298,7 +298,9 @@ async function deliver(
     const work = recordSend(
       {
         own: (fn) => withOwnImapConnection(ctx, cfg, mailboxKey, fn),
-        shared: (fn) => withImapConnection(ctx, cfg, mailboxKey, fn),
+        // May finish after the send has reported back (awaitFollowUps), so it
+        // is not bound by the host's 30 seconds.
+        shared: (fn) => withImapConnection(ctx, cfg, mailboxKey, fn, { deadlineMs: BACKGROUND_DEADLINE_MS }),
       },
       { copy, mark },
     );
@@ -386,9 +388,10 @@ async function withImapConnection<T>(
   cfg: ConfigMailbox,
   key: string,
   fn: (client: import("imapflow").ImapFlow) => Promise<T>,
+  options: { deadlineMs?: number } = {},
 ): Promise<T> {
   const rt = await buildMailboxRuntime(ctx, cfg, key);
-  return actionPool.run(rt, fn);
+  return actionPool.run(rt, fn, options);
 }
 
 /**
@@ -1521,7 +1524,9 @@ const plugin = definePlugin({
         const newUid = moved.uidMap.get(uid);
         if (newUid !== undefined) await setSeenFlag(conn, row.folder, [newUid], false);
         return "woken" as const;
-      });
+        // A job, not a host call: a cut between the move and the unread flag
+        // would leave the message back but marked read, so allow longer.
+      }, { deadlineMs: BACKGROUND_DEADLINE_MS });
     }
 
     async function wakeDueSnoozes(config: InstanceConfig): Promise<void> {

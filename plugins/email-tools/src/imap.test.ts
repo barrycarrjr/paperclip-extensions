@@ -11,7 +11,15 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import type { ImapFlow } from "imapflow";
-import { buildSearchObject, enforceUidGt, fetchHeaders, fetchParsedMessage, hasFlag, searchMessages } from "./imap.js";
+import {
+  buildSearchObject,
+  enforceUidGt,
+  fetchHeaders,
+  fetchParsedMessage,
+  hasFlag,
+  searchMessages,
+  SNIPPET_SOURCE_BYTES,
+} from "./imap.js";
 
 test("the phantom newest message is filtered out on a quiet mailbox", () => {
   // Cursor at 102290, mailbox's newest message IS 102290: `102291:*`
@@ -157,4 +165,49 @@ test("an exact-time search drops mail at or after `before` and keeps mail with n
     exactTimes: true,
   });
   assert.deepEqual(uids, [1, 3]);
+});
+
+// The inbox list used to download every listed message whole, attachments
+// included, just to show a preview line. An inbox of unread mail with large
+// attachments then took longer than the host's 30-second limit on every load.
+test("the inbox list fetches only the start of each message, and the preview still comes from it", async () => {
+  const attachment = Buffer.alloc(SNIPPET_SOURCE_BYTES * 4, 7).toString("base64").replace(/.{76}/g, "$&\r\n");
+  const full = [
+    "From: Chris <chris@example.com>",
+    "Subject: Artwork",
+    "MIME-Version: 1.0",
+    'Content-Type: multipart/mixed; boundary="b1"',
+    "",
+    "--b1",
+    "Content-Type: text/plain; charset=utf-8",
+    "",
+    "Proof attached, please approve by Friday.",
+    "--b1",
+    'Content-Type: application/pdf; name="proof.pdf"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    attachment,
+    "--b1--",
+    "",
+  ].join("\r\n");
+  const asked: unknown[] = [];
+  const client = {
+    getMailboxLock: async () => ({ release: () => undefined }),
+    fetch: async function* (_uids: unknown, spec: { source?: boolean | { maxLength?: number } }) {
+      asked.push(spec.source);
+      const max = typeof spec.source === "object" ? spec.source.maxLength : undefined;
+      const bytes = Buffer.from(full);
+      yield {
+        uid: 9,
+        flags: new Set<string>(),
+        envelope: { from: [{ address: "chris@example.com" }], subject: "Artwork", date: new Date(0) },
+        source: max ? bytes.subarray(0, max) : bytes,
+      };
+    },
+  } as unknown as ImapFlow;
+
+  const rows = await fetchHeaders(client, "INBOX", [9], { withSnippets: true });
+  assert.deepEqual(asked, [{ maxLength: SNIPPET_SOURCE_BYTES }]);
+  assert.ok(Buffer.byteLength(full) > SNIPPET_SOURCE_BYTES * 4, "the full message is far bigger than what is fetched");
+  assert.match(rows[0]!.snippet, /Proof attached, please approve by Friday/);
 });

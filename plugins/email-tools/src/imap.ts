@@ -289,6 +289,9 @@ export async function fetchParsedMessage(
   }
 }
 
+/** How much of each message the inbox list fetches to build its preview line. */
+export const SNIPPET_SOURCE_BYTES = 64 * 1024;
+
 export async function fetchHeaders(
   client: ImapFlow,
   folder: string,
@@ -300,10 +303,14 @@ export async function fetchHeaders(
   try {
     const out: SearchResultItem[] = [];
     // Fetching `source` is one IMAP FETCH for the whole batch (not per
-    // message), but it does pull full message bytes. Snippet generation is
-    // best-effort — we swallow parse errors and fall back to "".
+    // message). Only the first SNIPPET_SOURCE_BYTES of each message are
+    // fetched: the whole message used to come down, attachments included, so
+    // an inbox of unread mail with large attachments took longer than the
+    // host's 30-second limit just to show a preview line. The text part comes
+    // before attachments in nearly all mail, so the prefix holds it. Snippet
+    // generation is best-effort: we swallow parse errors and fall back to "".
     const fetchSpec = options.withSnippets
-      ? { uid: true, envelope: true, flags: true, source: true, internalDate: true }
+      ? { uid: true, envelope: true, flags: true, source: { maxLength: SNIPPET_SOURCE_BYTES }, internalDate: true }
       : { uid: true, envelope: true, flags: true, bodyStructure: false, internalDate: true };
     for await (const msg of client.fetch(uids, fetchSpec, { uid: true })) {
       const env = msg.envelope;
